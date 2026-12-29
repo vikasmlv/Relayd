@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: relayd-api
+    static_configs:
+      - targets: ["api:8000"]
+  - job_name: relayd-workers
+    # Docker's DNS returns every replica of the `worker` service,
+    # so `--scale worker=5` is discovered automatically.
+    dns_sd_configs:
+      - names: ["worker"]
+        type: A
+        port: 9100
+        refresh_interval: 10s
+  - job_name: relayd-reconciler
+    static_configs:
+      - targets: ["reconciler:9100"]

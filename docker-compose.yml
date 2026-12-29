@@ -1,0 +1,87 @@
+# Relayd local stack.   docker compose up -d --build --scale worker=5
+x-env: &relayd-env
+  REDIS_URL: redis://redis:6379/0
+  DATABASE_URL: postgresql://relayd:relayd@postgres:5432/relayd
+  VISIBILITY_TIMEOUT_MS: ${VISIBILITY_TIMEOUT_MS:-30000}
+  HEARTBEAT_INTERVAL_MS: ${HEARTBEAT_INTERVAL_MS:-10000}
+  MAX_JOB_RUNTIME_S: ${MAX_JOB_RUNTIME_S:-300}
+  BACKOFF_BASE_MS: ${BACKOFF_BASE_MS:-1000}
+  BACKOFF_CAP_MS: ${BACKOFF_CAP_MS:-60000}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-8}
+  DEQUEUE_BATCH: ${DEQUEUE_BATCH:-5}
+  PREFETCH: ${PREFETCH:-16}
+  RECONCILE_INTERVAL_S: ${RECONCILE_INTERVAL_S:-10}
+  RECONCILE_GRACE_S: ${RECONCILE_GRACE_S:-30}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  ALLOW_CRASH_HANDLER: ${ALLOW_CRASH_HANDLER:-false}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: relayd
+      POSTGRES_PASSWORD: relayd
+      POSTGRES_DB: relayd
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relayd -d relayd"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # AOF with everysec fsync: ~1s loss window on crash, covered by the reconciler.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports: ["6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment:
+      <<: *relayd-env
+      API_WORKERS: ${API_WORKERS:-1}
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:                       # scale me: --scale worker=5
+    build: .
+    command: ["python", "-m", "relayd.worker"]
+    environment:
+      <<: *relayd-env
+      METRICS_PORT: "9100"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  reconciler:
+    build: .
+    command: ["python", "-m", "relayd.reconciler"]
+    environment:
+      <<: *relayd-env
+      METRICS_PORT: "9100"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes: ["./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  redisdata:

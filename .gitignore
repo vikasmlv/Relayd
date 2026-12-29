@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+chaos/results/
+loadtest/results/
+.venv/
+# Secrets and credentials
+.env.*
+!.env.example
+*.pem
+*.key
+credentials
+.aws/
+
+# Python
+venv/
+ENV/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
