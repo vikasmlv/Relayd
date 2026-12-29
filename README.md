@@ -26,7 +26,11 @@ Relayd implements the core primitives behind reliable job queues:
 
 ### AWS Deployment Architecture
 
-![Relayd AWS Architecture](screenshots/11-relayd-architecture.png)
+<p align="center">
+  <img src="screenshots/11-relayd-architecture.png"
+       alt="Relayd AWS Architecture"
+       width="650">
+</p>
 
 Relayd is deployed on AWS using ECS Fargate, with managed Redis and PostgreSQL services.
 
